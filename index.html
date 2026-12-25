@@ -1,0 +1,1249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MONO VAULT — 人设与世界书仓库</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Noto+Sans+SC:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #ECECE9;
+      --bg-shell: #F8F8F8;
+      --bg-surface: #FFFFFF;
+      --ink-primary: #111111;
+      --ink-secondary: #666666;
+      --ink-muted: #9A9A9A;
+      --hairline: #111111;
+      --hairline-soft: rgba(17, 17, 17, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Desktop phone frame, full-bleed on mobile */
+    .phone-shell {
+      width: 100%;
+      max-width: 430px;
+      height: 100dvh;
+      max-height: 920px;
+      background: var(--bg-shell);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid rgba(17, 17, 17, 0.14);
+    }
+
+    @media (min-width: 640px) {
+      .phone-shell {
+        height: min(92dvh, 880px);
+        border-radius: 36px;
+        box-shadow: 0 24px 60px rgba(17, 17, 17, 0.14), 0 0 0 6px #111111;
+      }
+    }
+
+    /* Subtle dot-grid Korean stationery wallpaper */
+    .home-wallpaper {
+      background-color: #F8F8F8;
+      background-image: radial-gradient(rgba(17, 17, 17, 0.13) 1px, transparent 1px);
+      background-size: 18px 18px;
+    }
+
+    .glass-bar {
+      background: rgba(248, 248, 248, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    /* 3D Flip Card */
+    .flip-scene {
+      perspective: 1200px;
+      aspect-ratio: 3 / 4.35;
+      width: 100%;
+    }
+
+    .flip-card {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: pointer;
+    }
+
+    .flip-card.is-flipped {
+      transform: rotateY(180deg);
+    }
+
+    .flip-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid #111111;
+    }
+
+    .flip-back {
+      transform: rotateY(180deg);
+      background: #111111;
+      color: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Custom slim scrollbar */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    .thin-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: rgba(17, 17, 17, 0.22);
+      border-radius: 999px;
+    }
+
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .animate-in {
+      animation: fadeSlideUp 0.26s ease-out both;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="phone-shell"></div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-all duration-200">
+    <div class="bg-[#111111] text-white text-xs tracking-wide px-4 py-2.5 rounded-full shadow-lg border border-white/15 whitespace-nowrap"></div>
+  </div>
+
+  <script>
+    /**
+     * MONO VAULT — Single-file State & UI Engine
+     * Sections are strictly separated:
+     * - Home (桌面)
+     * - Personas (人设库 - full-bleed 3D flip cards + custom categories)
+     * - Lorebooks (世界书库 - independent vault, multi-book linking)
+     * - Search (全局搜索)
+     * - IO (单人/全量导入导出)
+     */
+
+    const STORAGE_KEY = 'mono_vault_state_v1';
+
+    const DEFAULT_CATEGORIES = ['现代', '奇幻/仙侠', '宫廷/ABO', '赛博/末日'];
+
+    function createPlaceholderAvatar(title, subtitle = 'MONO') {
+      const svg = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="600" height="870" viewBox="0 0 600 870">
+          <defs>
+            <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#171717"/>
+              <stop offset="55%" stop-color="#2b2b2b"/>
+              <stop offset="100%" stop-color="#0d0d0d"/>
+            </linearGradient>
+          </defs>
+          <rect width="600" height="870" fill="url(#g)"/>
+          <circle cx="300" cy="345" r="145" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+          <circle cx="300" cy="345" r="112" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+          <line x1="70" y1="620" x2="530" y2="620" stroke="rgba(255,255,255,0.25)" stroke-width="1"/>
+          <text x="70" y="595" fill="rgba(255,255,255,0.55)" font-size="18" font-family="Inter, sans-serif" letter-spacing="6">${subtitle}</text>
+          <text x="70" y="682" fill="#FFFFFF" font-size="46" font-weight="600" font-family="Noto Sans SC, sans-serif">${escapeXml(title)}</text>
+        </svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.trim());
+    }
+
+    function escapeXml(str) {
+      return String(str || '').replace(/[<>&'"]/g, c => ({
+        '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;'
+      }[c]));
+    }
+
+    const SEED_STATE = {
+      categories: [...DEFAULT_CATEGORIES],
+      lorebooks: [
+        {
+          id: 'lb-1',
+          title: '首尔雨夜 · 事务所设定',
+          category: '现代',
+          tags: ['都市', '悬疑', '规则'],
+          content: '【世界观】2026年首尔汉南洞，凌晨两点后营业的私人档案室。\n【核心规则】所有委托必须用真实记忆交换，违约者会在镜中失去倒影。',
+          updatedAt: Date.now() - 86400000 * 3
+        },
+        {
+          id: 'lb-2',
+          title: '青冥剑宗 · 灵脉禁制',
+          category: '奇幻/仙侠',
+          tags: ['修真', '门派'],
+          content: '【境界】引气、铸骨、渡劫、归墟。\n【禁制】雪山寒潭不可动剑，违者断情丝三载。',
+          updatedAt: Date.now() - 86400000 * 2
+        },
+        {
+          id: 'lb-3',
+          title: '银霜星港 · 协议条款',
+          category: '赛博/末日',
+          tags: ['星际', '仿生'],
+          content: '【背景】轨道环带第9区，义体维修师与失忆信使的黑色交易网。',
+          updatedAt: Date.now() - 86400000
+        }
+      ],
+      personas: [
+        {
+          id: 'p-1',
+          name: '沈昼',
+          category: '现代',
+          tags: ['冷感', '档案师', '克制'],
+          image: createPlaceholderAvatar('沈昼', 'ARCHIVE 01'),
+          summary: '汉南洞深夜档案室主理人，习惯用银框钢笔记录别人的秘密，却从不写自己的名字。',
+          prompt: '身份：深夜档案室主理人。\n性格：表面疏离礼貌，观察力极强，对雨声有轻微执念。\n说话风格：短句、克制、善用反问。',
+          lorebookIds: ['lb-1'],
+          updatedAt: Date.now() - 86400000 * 2
+        },
+        {
+          id: 'p-2',
+          name: '谢无妄',
+          category: '奇幻/仙侠',
+          tags: ['剑修', '宿命', '白衣'],
+          image: createPlaceholderAvatar('谢无妄', 'SWORD 02'),
+          summary: '青冥剑宗末代首徒，执霜华剑镇守山门百年，只等一人归来解开剑冢封印。',
+          prompt: '身份：青冥剑宗首徒。\n性格：寡言、重诺、看似无情实则护短。\n设定：佩剑会在情绪波动时发出霜鸣。',
+          lorebookIds: ['lb-2'],
+          updatedAt: Date.now() - 86400000
+        },
+        {
+          id: 'p-3',
+          name: '纪凛',
+          category: '赛博/末日',
+          tags: ['义体师', '夜行', '叛逆'],
+          image: createPlaceholderAvatar('纪凛', 'ORBIT 03'),
+          summary: '银霜星港地下维修铺老板，左眼为军用光学模组，总在黑市兜售改装芯片。',
+          prompt: '身份：地下义体维修师。\n性格：散漫、护短、嘴硬心软。\n口头禅：账单算清楚再谈感情。',
+          lorebookIds: ['lb-1', 'lb-3'],
+          updatedAt: Date.now() - 3600000 * 5
+        }
+      ]
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(SEED_STATE);
+        const parsed = JSON.parse(raw);
+        return {
+          categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : [...DEFAULT_CATEGORIES],
+          lorebooks: Array.isArray(parsed.lorebooks) ? parsed.lorebooks : [],
+          personas: Array.isArray(parsed.personas) ? parsed.personas : []
+        };
+      } catch (err) {
+        console.error('Failed to load state:', err);
+        return structuredClone(SEED_STATE);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        showToast('存储空间不足，请清理大图片或导出备份');
+      }
+    }
+
+    let state = loadState();
+
+    // Ephemeral UI state
+    let ui = {
+      route: 'home', // 'home' | 'personas' | 'lorebooks' | 'search' | 'io'
+      personaCategory: '全部',
+      loreCategory: '全部',
+      flippedIds: new Set(),
+      searchQuery: '',
+      searchScope: 'all', // 'all' | 'personas' | 'lorebooks'
+      modal: null // null | { type: 'persona', id?: string } | { type: 'lorebook', id?: string, attachToPersonaId?: string } | { type: 'category' } | { type: 'personaDetail', id: string }
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.firstElementChild.textContent = msg;
+      el.classList.remove('opacity-0', 'translate-y-2');
+      el.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        el.classList.remove('opacity-100', 'translate-y-0');
+      }, 2200);
+    }
+
+    function uid(prefix = 'id') {
+      return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function esc(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Inline SVG Icons (crisp 1.5px stroke)
+    const Icons = {
+      home: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z"/></svg>`,
+      user: `<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6.75a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.5 20.118a7.5 7.5 0 0115 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.5-1.632z"/></svg>`,
+      book: `<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"/></svg>`,
+      search: `<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>`,
+      io: `<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"/></svg>`,
+      plus: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>`,
+      back: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5"/></svg>`,
+      close: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`,
+      flip: `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182"/></svg>`,
+      tag: `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z"/><path stroke-linecap="round" stroke-linejoin="round" d="M6 6h.008v.008H6V6z"/></svg>`,
+      download: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>`,
+      upload: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>`,
+      trash: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/></svg>`
+    };
+
+    function renderStatusBar() {
+      const now = new Date();
+      const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+      return `
+        <div class="glass-bar px-5 pt-3 pb-2 flex items-center justify-between text-[11px] font-medium tracking-wider border-b border-black/10 select-none shrink-0">
+          <span>${time}</span>
+          <span class="uppercase tracking-[0.22em] text-[10px] text-neutral-500">MONO VAULT</span>
+          <div class="flex items-center gap-1.5">
+            <span class="inline-block w-1.5 h-1.5 rounded-full bg-[#111111]"></span>
+            <span>OS</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAppHeader(title, subtitle, actionHtml = '') {
+      return `
+        <header class="glass-bar sticky top-0 z-20 px-4 py-3 border-b border-[#111111] flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <button onclick="navigate('home')" class="w-9 h-9 rounded-full border border-[#111111] bg-white flex items-center justify-center active:scale-95 transition shrink-0" title="返回桌面">
+              ${Icons.back}
+            </button>
+            <div class="min-w-0">
+              <h1 class="text-sm font-semibold tracking-wide truncate">${esc(title)}</h1>
+              <p class="text-[10px] text-neutral-500 truncate">${esc(subtitle)}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">${actionHtml}</div>
+        </header>
+      `;
+    }
+
+    function renderHome() {
+      const personaCount = state.personas.length;
+      const loreCount = state.lorebooks.length;
+      const catCount = state.categories.length;
+
+      return `
+        <div class="home-wallpaper flex-1 overflow-y-auto thin-scroll px-5 py-6 flex flex-col justify-between animate-in">
+          <div>
+            <!-- Minimalist Korean Date Widget -->
+            <div class="border border-[#111111] bg-white/90 rounded-2xl p-4 mb-6">
+              <div class="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-neutral-500 mb-2">
+                <span>ARCHIVE DESK</span>
+                <span>${catCount} 分类</span>
+              </div>
+              <div class="flex items-end justify-between">
+                <div>
+                  <div class="text-2xl font-light tracking-tight text-[#111111]">人设与世界书</div>
+                  <div class="text-xs text-neutral-500 mt-0.5">点击图标进入独立仓库 · 卡片支持整图翻转</div>
+                </div>
+                <div class="text-right font-mono text-xs leading-tight">
+                  <div>P · ${String(personaCount).padStart(2, '0')}</div>
+                  <div>L · ${String(loreCount).padStart(2, '0')}</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- App Grid -->
+            <div class="grid grid-cols-2 gap-4">
+              <button onclick="navigate('personas')" class="group text-left bg-white border border-[#111111] rounded-2xl p-4 active:scale-[0.98] transition">
+                <div class="w-12 h-12 rounded-xl bg-[#111111] text-white flex items-center justify-center mb-3 group-hover:invert transition">
+                  ${Icons.user}
+                </div>
+                <div class="text-sm font-semibold">人设库</div>
+                <div class="text-[11px] text-neutral-500 mt-0.5">整图翻转卡片 · ${personaCount} 位</div>
+              </button>
+
+              <button onclick="navigate('lorebooks')" class="group text-left bg-white border border-[#111111] rounded-2xl p-4 active:scale-[0.98] transition">
+                <div class="w-12 h-12 rounded-xl border border-[#111111] bg-[#F8F8F8] text-[#111111] flex items-center justify-center mb-3 group-hover:bg-[#111111] group-hover:text-white transition">
+                  ${Icons.book}
+                </div>
+                <div class="text-sm font-semibold">世界书库</div>
+                <div class="text-[11px] text-neutral-500 mt-0.5">独立存放区 · ${loreCount} 本</div>
+              </button>
+
+              <button onclick="navigate('search')" class="group text-left bg-white border border-[#111111] rounded-2xl p-4 active:scale-[0.98] transition">
+                <div class="w-12 h-12 rounded-xl border border-[#111111] bg-[#F8F8F8] text-[#111111] flex items-center justify-center mb-3 group-hover:bg-[#111111] group-hover:text-white transition">
+                  ${Icons.search}
+                </div>
+                <div class="text-sm font-semibold">全局搜索</div>
+                <div class="text-[11px] text-neutral-500 mt-0.5">检索名讳 · 标签 · 设定</div>
+              </button>
+
+              <button onclick="navigate('io')" class="group text-left bg-white border border-[#111111] rounded-2xl p-4 active:scale-[0.98] transition">
+                <div class="w-12 h-12 rounded-xl border border-[#111111] bg-[#F8F8F8] text-[#111111] flex items-center justify-center mb-3 group-hover:bg-[#111111] group-hover:text-white transition">
+                  ${Icons.io}
+                </div>
+                <div class="text-sm font-semibold">导入导出</div>
+                <div class="text-[11px] text-neutral-500 mt-0.5">TXT / MD / JSON 全量</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Category Preview -->
+          <div class="mt-6 pt-4 border-t border-black/15">
+            <div class="flex items-center justify-between mb-2.5">
+              <span class="text-[11px] text-neutral-500 tracking-wide">分类快捷入口</span>
+              <button onclick="openModal({ type: 'category' })" class="text-[11px] underline underline-offset-4">管理分类</button>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              ${state.categories.map(cat => {
+                const count = state.personas.filter(p => p.category === cat).length;
+                return `
+                  <button onclick="ui.personaCategory='${esc(cat)}'; navigate('personas');" class="px-3 py-1.5 rounded-full bg-white border border-[#111111] text-xs flex items-center gap-1.5 active:scale-95 transition">
+                    <span>${esc(cat)}</span>
+                    <span class="text-[10px] text-neutral-400">${count}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPersonas() {
+      const cats = ['全部', ...state.categories];
+      const filtered = ui.personaCategory === '全部'
+        ? state.personas
+        : state.personas.filter(p => p.category === ui.personaCategory);
+
+      return `
+        <div class="flex-1 overflow-y-auto thin-scroll pb-6 animate-in">
+          ${renderAppHeader(
+            '人设库 · PERSONAS',
+            '点击卡片翻转 · 完整整图展示',
+            `
+              <button onclick="openModal({ type: 'category' })" class="h-9 px-2.5 rounded-full border border-[#111111] bg-white text-[11px] flex items-center gap-1 active:scale-95">
+                ${Icons.tag}<span>分类</span>
+              </button>
+              <button onclick="openModal({ type: 'persona' })" class="h-9 px-3 rounded-full bg-[#111111] text-white text-[11px] flex items-center gap-1 active:scale-95">
+                ${Icons.plus}<span>新建</span>
+              </button>
+            `
+          )}
+
+          <!-- Category Filter Bar -->
+          <div class="px-4 py-3 flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-black/10 bg-[#F8F8F8]">
+            ${cats.map(cat => {
+              const active = ui.personaCategory === cat;
+              return `
+                <button onclick="ui.personaCategory='${esc(cat)}'; render();" class="px-3.5 py-1.5 rounded-full text-xs whitespace-nowrap border transition ${
+                  active ? 'bg-[#111111] text-white border-[#111111]' : 'bg-white text-[#111111] border-[#111111]/30'
+                }">${esc(cat)}</button>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- Cards Grid -->
+          <div class="p-4">
+            ${filtered.length === 0 ? `
+              <div class="border border-dashed border-[#111111]/40 rounded-2xl p-10 text-center bg-white/70">
+                <p class="text-sm font-medium mb-1">当前分类暂无角色</p>
+                <p class="text-xs text-neutral-500 mb-4">可以新建人设，或切换到其他分类查看。</p>
+                <button onclick="openModal({ type: 'persona' })" class="px-4 py-2 rounded-full bg-[#111111] text-white text-xs">新建人设</button>
+              </div>
+            ` : `
+              <div class="grid grid-cols-2 gap-3.5">
+                ${filtered.map(p => renderFlipCard(p)).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderFlipCard(p) {
+      const flipped = ui.flippedIds.has(p.id);
+      const linkedBooks = (p.lorebookIds || [])
+        .map(id => state.lorebooks.find(b => b.id === id))
+        .filter(Boolean);
+
+      return `
+        <div class="flip-scene" onclick="toggleFlip('${p.id}')">
+          <div class="flip-card ${flipped ? 'is-flipped' : ''}">
+            <!-- FRONT: Full-bleed image only, no half split -->
+            <div class="flip-face bg-[#111111]">
+              <img
+                src="${esc(p.image)}"
+                alt="${esc(p.name)}"
+                onerror="this.src='${createPlaceholderAvatar(p.name, 'MONO')}'"
+                class="w-full h-full object-cover object-center block"
+              />
+              <div class="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/80 via-black/35 to-transparent text-white flex items-end justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-[10px] uppercase tracking-widest text-white/70 truncate">${esc(p.category || '未分类')}</div>
+                  <div class="text-sm font-semibold truncate">${esc(p.name)}</div>
+                </div>
+                <span class="w-6 h-6 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center shrink-0">
+                  ${Icons.flip}
+                </span>
+              </div>
+            </div>
+
+            <!-- BACK: Details & Actions -->
+            <div class="flip-face flip-back p-3.5 justify-between" onclick="event.stopPropagation()">
+              <div class="min-h-0 flex-1 flex flex-col">
+                <div class="flex items-start justify-between gap-1 pb-2 border-b border-white/15">
+                  <div class="min-w-0">
+                    <div class="text-sm font-semibold truncate">${esc(p.name)}</div>
+                    <div class="text-[10px] text-white/60 truncate">${esc(p.category || '未分类')} · ${linkedBooks.length} 本世界书</div>
+                  </div>
+                  <button onclick="toggleFlip('${p.id}')" class="w-7 h-7 rounded-full border border-white/25 flex items-center justify-center text-white/80 hover:bg-white hover:text-[#111111] transition shrink-0" title="翻转回正面">
+                    ${Icons.flip}
+                  </button>
+                </div>
+
+                <div class="flex flex-wrap gap-1 my-2">
+                  ${(p.tags || []).slice(0, 3).map(t => `<span class="text-[10px] px-2 py-0.5 rounded-full border border-white/25 text-white/85">#${esc(t)}</span>`).join('')}
+                </div>
+
+                <p class="text-[11px] leading-relaxed text-white/80 overflow-y-auto thin-scroll flex-1 pr-0.5">
+                  ${esc(p.summary || p.prompt || '暂无简介')}
+                </p>
+
+                ${linkedBooks.length ? `
+                  <div class="mt-2 pt-2 border-t border-white/15">
+                    <div class="text-[10px] text-white/55 mb-1">关联世界书</div>
+                    <div class="flex flex-wrap gap-1">
+                      ${linkedBooks.map(b => `<span class="text-[10px] bg-white/12 px-1.5 py-0.5 rounded truncate max-w-full">${esc(b.title)}</span>`).join('')}
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+
+              <div class="grid grid-cols-3 gap-1.5 pt-2.5 mt-2 border-t border-white/15 text-[10px]">
+                <button onclick="openModal({ type: 'persona', id: '${p.id}' })" class="py-1.5 rounded-lg bg-white text-[#111111] font-medium active:scale-95">编辑</button>
+                <button onclick="exportSinglePersona('${p.id}', 'txt')" class="py-1.5 rounded-lg border border-white/30 text-white active:scale-95">TXT</button>
+                <button onclick="deletePersona('${p.id}')" class="py-1.5 rounded-lg border border-white/20 text-white/75 hover:text-white active:scale-95">删除</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLorebooks() {
+      const cats = ['全部', ...state.categories];
+      const filtered = ui.loreCategory === '全部'
+        ? state.lorebooks
+        : state.lorebooks.filter(b => b.category === ui.loreCategory);
+
+      return `
+        <div class="flex-1 overflow-y-auto thin-scroll pb-6 animate-in">
+          ${renderAppHeader(
+            '世界书库 · LOREBOOKS',
+            '与人设独立存放 · 支持多书关联同一人设',
+            `
+              <button onclick="openModal({ type: 'lorebook' })" class="h-9 px-3 rounded-full bg-[#111111] text-white text-[11px] flex items-center gap-1 active:scale-95">
+                ${Icons.plus}<span>新建世界书</span>
+              </button>
+            `
+          )}
+
+          <div class="px-4 py-3 flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-black/10 bg-[#F8F8F8]">
+            ${cats.map(cat => {
+              const active = ui.loreCategory === cat;
+              return `
+                <button onclick="ui.loreCategory='${esc(cat)}'; render();" class="px-3.5 py-1.5 rounded-full text-xs whitespace-nowrap border transition ${
+                  active ? 'bg-[#111111] text-white border-[#111111]' : 'bg-white text-[#111111] border-[#111111]/30'
+                }">${esc(cat)}</button>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="p-4 space-y-3">
+            ${filtered.length === 0 ? `
+              <div class="border border-dashed border-[#111111]/40 rounded-2xl p-10 text-center bg-white/70">
+                <p class="text-sm font-medium mb-1">暂无世界书</p>
+                <p class="text-xs text-neutral-500 mb-4">创建世界观设定后，可在人设编辑中勾选关联多本。</p>
+                <button onclick="openModal({ type: 'lorebook' })" class="px-4 py-2 rounded-full bg-[#111111] text-white text-xs">新建世界书</button>
+              </div>
+            ` : filtered.map(b => {
+              const boundPersonas = state.personas.filter(p => (p.lorebookIds || []).includes(b.id));
+              return `
+                <article class="bg-white border border-[#111111] rounded-2xl p-4">
+                  <div class="flex items-start justify-between gap-2 mb-2">
+                    <div>
+                      <span class="text-[10px] uppercase tracking-widest text-neutral-500">${esc(b.category || '未分类')}</span>
+                      <h3 class="text-sm font-semibold">${esc(b.title)}</h3>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <button onclick="openModal({ type: 'lorebook', id: '${b.id}' })" class="px-2.5 py-1 rounded-full border border-[#111111] text-[11px] active:scale-95">编辑</button>
+                      <button onclick="deleteLorebook('${b.id}')" class="p-1.5 rounded-full border border-black/15 text-neutral-600 hover:text-[#111111] active:scale-95">${Icons.trash}</button>
+                    </div>
+                  </div>
+                  <p class="text-xs text-neutral-700 whitespace-pre-line leading-relaxed bg-[#F8F8F8] border border-black/10 rounded-xl p-3 max-h-36 overflow-y-auto thin-scroll">${esc(b.content)}</p>
+                  <div class="mt-3 flex items-center justify-between gap-2 text-[11px] text-neutral-500">
+                    <div class="flex flex-wrap gap-1">
+                      ${(b.tags || []).map(t => `<span class="px-2 py-0.5 rounded-full bg-[#F8F8F8] border border-black/15">#${esc(t)}</span>`).join('')}
+                    </div>
+                    <span class="shrink-0">已关联 ${boundPersonas.length} 人设</span>
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSearch() {
+      const q = ui.searchQuery.trim().toLowerCase();
+      const matchPersona = p => !q || [p.name, p.category, p.summary, p.prompt, ...(p.tags || [])].join(' ').toLowerCase().includes(q);
+      const matchLore = b => !q || [b.title, b.category, b.content, ...(b.tags || [])].join(' ').toLowerCase().includes(q);
+
+      const personas = ui.searchScope === 'lorebooks' ? [] : state.personas.filter(matchPersona);
+      const lorebooks = ui.searchScope === 'personas' ? [] : state.lorebooks.filter(matchLore);
+
+      return `
+        <div class="flex-1 overflow-y-auto thin-scroll pb-6 animate-in">
+          ${renderAppHeader('全局搜索 · SEARCH', '跨人设与世界书检索')}
+          <div class="p-4 space-y-3">
+            <input
+              type="search"
+              value="${esc(ui.searchQuery)}"
+              oninput="ui.searchQuery = this.value; render();"
+              placeholder="输入人设名、标签、世界书标题或设定内容..."
+              class="w-full px-4 py-2.5 rounded-xl bg-white border border-[#111111] text-sm focus:outline-none"
+            />
+            <div class="flex gap-2">
+              ${[
+                ['all', '全部'],
+                ['personas', '仅人设'],
+                ['lorebooks', '仅世界书']
+              ].map(([key, label]) => `
+                <button onclick="ui.searchScope='${key}'; render();" class="px-3 py-1 rounded-full text-xs border ${
+                  ui.searchScope === key ? 'bg-[#111111] text-white border-[#111111]' : 'bg-white border-black/25'
+                }">${label}</button>
+              `).join('')}
+            </div>
+
+            <div class="space-y-2 pt-1">
+              <div class="text-[11px] text-neutral-500">人设结果 (${personas.length})</div>
+              ${personas.map(p => `
+                <div class="bg-white border border-[#111111] rounded-xl p-3 flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <img src="${esc(p.image)}" class="w-11 h-14 rounded-lg object-cover border border-black/20 shrink-0" />
+                    <div class="min-w-0">
+                      <div class="text-sm font-semibold truncate">${esc(p.name)}</div>
+                      <div class="text-[11px] text-neutral-500 truncate">${esc(p.category)} · ${esc(p.summary || '')}</div>
+                    </div>
+                  </div>
+                  <button onclick="navigate('personas'); ui.flippedIds.add('${p.id}'); render();" class="px-3 py-1.5 rounded-full bg-[#111111] text-white text-xs shrink-0">查看</button>
+                </div>
+              `).join('')}
+
+              <div class="text-[11px] text-neutral-500 pt-2">世界书结果 (${lorebooks.length})</div>
+              ${lorebooks.map(b => `
+                <div class="bg-white border border-[#111111] rounded-xl p-3 flex items-center justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="text-sm font-semibold truncate">${esc(b.title)}</div>
+                    <div class="text-[11px] text-neutral-500 truncate">${esc(b.category)} · ${esc(b.content)}</div>
+                  </div>
+                  <button onclick="openModal({ type: 'lorebook', id: '${b.id}' })" class="px-3 py-1.5 rounded-full border border-[#111111] text-xs shrink-0">编辑</button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderIO() {
+      return `
+        <div class="flex-1 overflow-y-auto thin-scroll pb-6 animate-in">
+          ${renderAppHeader('导入导出 · BACKUP & IO', '单人多格式文件与全量仓库备份')}
+          <div class="p-4 space-y-4">
+            <!-- Full Vault Backup -->
+            <section class="bg-white border border-[#111111] rounded-2xl p-4">
+              <div class="text-xs font-semibold mb-1">全量仓库备份（JSON）</div>
+              <p class="text-[11px] text-neutral-500 mb-3">包含全部人设、独立世界书、自定义分类与图片数据。</p>
+              <div class="grid grid-cols-2 gap-2.5">
+                <button onclick="exportAllJSON()" class="py-2.5 px-3 rounded-xl bg-[#111111] text-white text-xs flex items-center justify-center gap-1.5 active:scale-95">
+                  ${Icons.download}<span>导出全部数据</span>
+                </button>
+                <label class="py-2.5 px-3 rounded-xl border border-[#111111] text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95">
+                  ${Icons.upload}<span>导入全量备份</span>
+                  <input type="file" accept=".json,application/json" class="hidden" onchange="importAllJSON(event)" />
+                </label>
+              </div>
+            </section>
+
+            <!-- Single Persona Import -->
+            <section class="bg-white border border-[#111111] rounded-2xl p-4">
+              <div class="text-xs font-semibold mb-1">导入单个人设文件</div>
+              <p class="text-[11px] text-neutral-500 mb-3">支持 .txt、.md、.json 格式，自动解析为新卡片。</p>
+              <label class="w-full py-2.5 px-3 rounded-xl border border-dashed border-[#111111] bg-[#F8F8F8] text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95">
+                ${Icons.upload}<span>选择 .txt / .md / .json 文件</span>
+                <input type="file" accept=".txt,.md,.json,text/plain,text/markdown,application/json" class="hidden" onchange="importSinglePersona(event)" />
+              </label>
+            </section>
+
+            <!-- Single Persona Export -->
+            <section class="bg-white border border-[#111111] rounded-2xl p-4">
+              <div class="text-xs font-semibold mb-2">导出单个人设（含关联世界书）</div>
+              <div class="space-y-2">
+                ${state.personas.map(p => `
+                  <div class="flex items-center justify-between gap-2 py-2 border-b border-black/10 last:border-none">
+                    <div class="min-w-0">
+                      <div class="text-xs font-medium truncate">${esc(p.name)}</div>
+                      <div class="text-[10px] text-neutral-400">${esc(p.category)}</div>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button onclick="exportSinglePersona('${p.id}', 'txt')" class="px-2 py-1 rounded-lg border border-[#111111] text-[10px]">TXT</button>
+                      <button onclick="exportSinglePersona('${p.id}', 'md')" class="px-2 py-1 rounded-lg border border-[#111111] text-[10px]">MD</button>
+                      <button onclick="exportSinglePersona('${p.id}', 'json')" class="px-2 py-1 rounded-lg bg-[#111111] text-white text-[10px]">JSON</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </section>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDock() {
+      const items = [
+        { id: 'home', label: '桌面', icon: Icons.home },
+        { id: 'personas', label: '人设', icon: Icons.user },
+        { id: 'lorebooks', label: '世界书', icon: Icons.book },
+        { id: 'search', label: '搜索', icon: Icons.search },
+        { id: 'io', label: '备份', icon: Icons.io }
+      ];
+      return `
+        <nav class="glass-bar border-t border-[#111111] px-2 py-1.5 grid grid-cols-5 gap-1 shrink-0">
+          ${items.map(it => {
+            const active = ui.route === it.id;
+            return `
+              <button onclick="navigate('${it.id}')" class="flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
+                active ? 'bg-[#111111] text-white' : 'text-[#111111]/70 hover:bg-black/5'
+              }">
+                <span class="scale-75 -my-0.5">${it.icon}</span>
+                <span class="text-[10px] mt-0.5">${it.label}</span>
+              </button>
+            `;
+          }).join('')}
+        </nav>
+      `;
+    }
+
+    function renderModal() {
+      if (!ui.modal) return '';
+
+      if (ui.modal.type === 'category') {
+        return `
+          <div class="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-3" onclick="closeModal()">
+            <div class="w-full max-w-[400px] bg-[#F8F8F8] border border-[#111111] rounded-3xl p-5 animate-in" onclick="event.stopPropagation()">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-sm font-semibold">自定义分类管理</h2>
+                <button onclick="closeModal()" class="w-8 h-8 rounded-full border border-[#111111] bg-white flex items-center justify-center">${Icons.close}</button>
+              </div>
+              <form onsubmit="addCategory(event)" class="flex gap-2 mb-4">
+                <input id="newCatInput" type="text" required placeholder="输入新分类名称（如：古风、哨向）" class="flex-1 px-3.5 py-2 rounded-xl bg-white border border-[#111111] text-xs focus:outline-none" />
+                <button type="submit" class="px-4 py-2 rounded-xl bg-[#111111] text-white text-xs">添加</button>
+              </form>
+              <div class="flex flex-wrap gap-2 max-h-48 overflow-y-auto thin-scroll">
+                ${state.categories.map(cat => `
+                  <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#111111] text-xs">
+                    ${esc(cat)}
+                    <button onclick="deleteCategory('${esc(cat)}')" class="text-neutral-400 hover:text-[#111111]" title="删除分类">×</button>
+                  </span>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (ui.modal.type === 'persona') {
+        const editing = state.personas.find(p => p.id === ui.modal.id);
+        const p = editing || {
+          id: '',
+          name: '',
+          category: state.categories[0] || '现代',
+          tags: [],
+          image: createPlaceholderAvatar('NEW', 'MONO'),
+          summary: '',
+          prompt: '',
+          lorebookIds: []
+        };
+
+        return `
+          <div class="fixed inset-0 z-40 bg-black/55 flex items-end sm:items-center justify-center p-2.5" onclick="closeModal()">
+            <div class="w-full max-w-[410px] max-h-[88dvh] overflow-y-auto thin-scroll bg-[#F8F8F8] border border-[#111111] rounded-3xl p-5 animate-in" onclick="event.stopPropagation()">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-sm font-semibold">${editing ? '编辑人设卡片' : '新建人设卡片'}</h2>
+                <button onclick="closeModal()" class="w-8 h-8 rounded-full border border-[#111111] bg-white flex items-center justify-center">${Icons.close}</button>
+              </div>
+
+              <form onsubmit="savePersona(event, '${p.id}')" class="space-y-3 text-xs">
+                <div>
+                  <label class="block text-neutral-600 mb-1">完整人设图片（整张卡片铺满）</label>
+                  <div class="flex items-center gap-3">
+                    <img id="personaImgPreview" src="${esc(p.image)}" class="w-16 h-24 rounded-xl object-cover border border-[#111111] shrink-0" />
+                    <div class="flex-1 space-y-1.5">
+                      <label class="block w-full py-2 px-3 rounded-xl bg-white border border-[#111111] text-center cursor-pointer">
+                        上传本地图片
+                        <input type="file" accept="image/*" class="hidden" onchange="handlePersonaImageUpload(event)" />
+                      </label>
+                      <input id="personaImgData" type="hidden" value="${esc(p.image)}" />
+                      <div class="text-[10px] text-neutral-400">建议竖图 3:4，翻转前为完整无裁切遮挡的整图。</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="block text-neutral-600 mb-1">人设名称 *</label>
+                    <input id="pName" type="text" required value="${esc(p.name)}" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]" />
+                  </div>
+                  <div>
+                    <label class="block text-neutral-600 mb-1">所属分类</label>
+                    <select id="pCategory" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]">
+                      ${state.categories.map(c => `<option value="${esc(c)}" ${p.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-neutral-600 mb-1">标签（逗号分隔）</label>
+                  <input id="pTags" type="text" value="${esc((p.tags || []).join(', '))}" placeholder="冷感, 剑修, 宿命" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]" />
+                </div>
+
+                <div>
+                  <label class="block text-neutral-600 mb-1">卡片背面简介</label>
+                  <textarea id="pSummary" rows="2" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]">${esc(p.summary)}</textarea>
+                </div>
+
+                <div>
+                  <label class="block text-neutral-600 mb-1">详细人设 / Prompt</label>
+                  <textarea id="pPrompt" rows="4" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]">${esc(p.prompt)}</textarea>
+                </div>
+
+                <div>
+                  <div class="flex items-center justify-between mb-1.5">
+                    <label class="text-neutral-600">关联世界书（可多选）</label>
+                    <button type="button" onclick="openModal({ type: 'lorebook', attachToPersonaId: '${p.id}' })" class="text-[11px] underline">+ 新建世界书</button>
+                  </div>
+                  <div class="space-y-1.5 max-h-32 overflow-y-auto thin-scroll bg-white border border-[#111111] rounded-xl p-2.5">
+                    ${state.lorebooks.length === 0 ? `<div class="text-neutral-400">暂无世界书</div>` : state.lorebooks.map(b => {
+                      const checked = (p.lorebookIds || []).includes(b.id);
+                      return `
+                        <label class="flex items-center gap-2 cursor-pointer">
+                          <input type="checkbox" name="pLorebooks" value="${b.id}" ${checked ? 'checked' : ''} class="accent-[#111111]" />
+                          <span class="truncate">${esc(b.title)}</span>
+                        </label>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-[#111111] text-white font-medium active:scale-[0.99]">保存人设</button>
+              </form>
+            </div>
+          </div>
+        `;
+      }
+
+      if (ui.modal.type === 'lorebook') {
+        const editing = state.lorebooks.find(b => b.id === ui.modal.id);
+        const b = editing || {
+          id: '',
+          title: '',
+          category: state.categories[0] || '现代',
+          tags: [],
+          content: ''
+        };
+
+        return `
+          <div class="fixed inset-0 z-40 bg-black/55 flex items-end sm:items-center justify-center p-2.5" onclick="closeModal()">
+            <div class="w-full max-w-[410px] max-h-[88dvh] overflow-y-auto thin-scroll bg-[#F8F8F8] border border-[#111111] rounded-3xl p-5 animate-in" onclick="event.stopPropagation()">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-sm font-semibold">${editing ? '编辑世界书' : '新建世界书'}</h2>
+                <button onclick="closeModal()" class="w-8 h-8 rounded-full border border-[#111111] bg-white flex items-center justify-center">${Icons.close}</button>
+              </div>
+              <form onsubmit="saveLorebook(event, '${b.id}')" class="space-y-3 text-xs">
+                <div>
+                  <label class="block text-neutral-600 mb-1">世界书标题 *</label>
+                  <input id="lbTitle" type="text" required value="${esc(b.title)}" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]" />
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="block text-neutral-600 mb-1">分类</label>
+                    <select id="lbCategory" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]">
+                      ${state.categories.map(c => `<option value="${esc(c)}" ${b.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-neutral-600 mb-1">标签</label>
+                    <input id="lbTags" type="text" value="${esc((b.tags || []).join(', '))}" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]" />
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-neutral-600 mb-1">设定条目 / 正文 *</label>
+                  <textarea id="lbContent" rows="7" required class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]">${esc(b.content)}</textarea>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-[#111111] text-white font-medium">保存世界书</button>
+              </form>
+            </div>
+          </div>
+        `;
+      }
+
+      return '';
+    }
+
+    function render() {
+      const root = document.getElementById('app');
+      let body = '';
+      if (ui.route === 'home') body = renderHome();
+      else if (ui.route === 'personas') body = renderPersonas();
+      else if (ui.route === 'lorebooks') body = renderLorebooks();
+      else if (ui.route === 'search') body = renderSearch();
+      else if (ui.route === 'io') body = renderIO();
+
+      root.innerHTML = `
+        ${renderStatusBar()}
+        ${body}
+        ${ui.route !== 'home' ? renderDock() : ''}
+        ${renderModal()}
+      `;
+    }
+
+    // Actions
+    function navigate(route) {
+      ui.route = route;
+      render();
+    }
+
+    function toggleFlip(id) {
+      if (ui.flippedIds.has(id)) ui.flippedIds.delete(id);
+      else ui.flippedIds.add(id);
+      render();
+    }
+
+    function openModal(modal) {
+      ui.modal = modal;
+      render();
+    }
+
+    function closeModal() {
+      ui.modal = null;
+      render();
+    }
+
+    function addCategory(e) {
+      e.preventDefault();
+      const input = document.getElementById('newCatInput');
+      const name = input.value.trim();
+      if (!name) return;
+      if (state.categories.includes(name)) {
+        showToast('分类已存在');
+        return;
+      }
+      state.categories.push(name);
+      saveState();
+      showToast(`已添加分类「${name}」`);
+      render();
+    }
+
+    function deleteCategory(name) {
+      if (state.categories.length <= 1) {
+        showToast('至少保留一个分类');
+        return;
+      }
+      state.categories = state.categories.filter(c => c !== name);
+      if (ui.personaCategory === name) ui.personaCategory = '全部';
+      if (ui.loreCategory === name) ui.loreCategory = '全部';
+      saveState();
+      showToast(`已删除分类「${name}」`);
+      render();
+    }
+
+    function handlePersonaImageUpload(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result;
+        document.getElementById('personaImgData').value = dataUrl;
+        document.getElementById('personaImgPreview').src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function savePersona(e, existingId) {
+      e.preventDefault();
+      const name = document.getElementById('pName').value.trim();
+      const category = document.getElementById('pCategory').value;
+      const tags = document.getElementById('pTags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+      const image = document.getElementById('personaImgData').value || createPlaceholderAvatar(name, 'MONO');
+      const summary = document.getElementById('pSummary').value.trim();
+      const prompt = document.getElementById('pPrompt').value.trim();
+      const lorebookIds = Array.from(document.querySelectorAll('input[name="pLorebooks"]:checked')).map(el => el.value);
+
+      if (existingId) {
+        state.personas = state.personas.map(p => p.id === existingId ? {
+          ...p, name, category, tags, image, summary, prompt, lorebookIds, updatedAt: Date.now()
+        } : p);
+        showToast('人设已更新');
+      } else {
+        state.personas.unshift({
+          id: uid('p'), name, category, tags, image, summary, prompt, lorebookIds, updatedAt: Date.now()
+        });
+        showToast('新人设已存入仓库');
+      }
+
+      saveState();
+      closeModal();
+    }
+
+    function deletePersona(id) {
+      state.personas = state.personas.filter(p => p.id !== id);
+      ui.flippedIds.delete(id);
+      saveState();
+      showToast('已删除人设');
+      render();
+    }
+
+    function saveLorebook(e, existingId) {
+      e.preventDefault();
+      const title = document.getElementById('lbTitle').value.trim();
+      const category = document.getElementById('lbCategory').value;
+      const tags = document.getElementById('lbTags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+      const content = document.getElementById('lbContent').value.trim();
+
+      let bookId = existingId;
+      if (existingId) {
+        state.lorebooks = state.lorebooks.map(b => b.id === existingId ? {
+          ...b, title, category, tags, content, updatedAt: Date.now()
+        } : b);
+        showToast('世界书已更新');
+      } else {
+        bookId = uid('lb');
+        state.lorebooks.unshift({
+          id: bookId, title, category, tags, content, updatedAt: Date.now()
+        });
+        showToast('新世界书已存入独立仓库');
+      }
+
+      if (ui.modal && ui.modal.attachToPersonaId) {
+        const pid = ui.modal.attachToPersonaId;
+        state.personas = state.personas.map(p => p.id === pid ? {
+          ...p, lorebookIds: Array.from(new Set([...(p.lorebookIds || []), bookId]))
+        } : p);
+        saveState();
+        openModal({ type: 'persona', id: pid });
+        return;
+      }
+
+      saveState();
+      closeModal();
+    }
+
+    function deleteLorebook(id) {
+      state.lorebooks = state.lorebooks.filter(b => b.id !== id);
+      state.personas = state.personas.map(p => ({
+        ...p,
+        lorebookIds: (p.lorebookIds || []).filter(bid => bid !== id)
+      }));
+      saveState();
+      showToast('已删除世界书');
+      render();
+    }
+
+    // Export / Import helpers
+    function downloadBlob(filename, content, mime = 'text/plain;charset=utf-8') {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportSinglePersona(id, format = 'txt') {
+      const p = state.personas.find(x => x.id === id);
+      if (!p) return;
+      const books = (p.lorebookIds || []).map(bid => state.lorebooks.find(b => b.id === bid)).filter(Boolean);
+
+      if (format === 'json') {
+        downloadBlob(`${p.name}-persona.json`, JSON.stringify({ persona: p, lorebooks: books }, null, 2), 'application/json');
+      } else if (format === 'md') {
+        const md = [
+          `# ${p.name}`,
+          `- 分类：${p.category}`,
+          `- 标签：${(p.tags || []).join(', ')}`,
+          '',
+          `## 简介`,
+          p.summary || '',
+          '',
+          `## 详细设定`,
+          p.prompt || '',
+          '',
+          `## 关联世界书`,
+          ...books.map(b => `### ${b.title}\n${b.content}`)
+        ].join('\n');
+        downloadBlob(`${p.name}-persona.md`, md, 'text/markdown');
+      } else {
+        const txt = [
+          `【人设】${p.name}`,
+          `分类：${p.category}`,
+          `标签：${(p.tags || []).join(' / ')}`,
+          `简介：${p.summary || ''}`,
+          `设定：\n${p.prompt || ''}`,
+          `\n--- 关联世界书 (${books.length}) ---`,
+          ...books.map(b => `[${b.title}]\n${b.content}`)
+        ].join('\n\n');
+        downloadBlob(`${p.name}-persona.txt`, txt, 'text/plain');
+      }
+      showToast(`已导出 ${p.name}.${format}`);
+    }
+
+    function exportAllJSON() {
+      const payload = {
+        app: 'MONO_VAULT',
+        exportedAt: new Date().toISOString(),
+        categories: state.categories,
+        personas: state.personas,
+        lorebooks: state.lorebooks
+      };
+      downloadBlob(`mono-vault-backup-${Date.now()}.json`, JSON.stringify(payload, null, 2), 'application/json');
+      showToast('已导出全量仓库备份');
+    }
+
+    function importAllJSON(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if (!Array.isArray(data.personas) || !Array.isArray(data.lorebooks)) {
+            showToast('备份文件格式不符');
+            return;
+          }
+          state = {
+            categories: Array.isArray(data.categories) && data.categories.length ? data.categories : [...DEFAULT_CATEGORIES],
+            personas: data.personas,
+            lorebooks: data.lorebooks
+          };
+          saveState();
+          showToast('全量备份已恢复');
+          render();
+        } catch {
+          showToast('JSON 解析失败');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function importSinglePersona(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = String(reader.result || '');
+        const baseName = file.name.replace(/\.(txt|md|json)$/i, '');
+        if (file.name.toLowerCase().endsWith('.json')) {
+          try {
+            const parsed = JSON.parse(text);
+            const src = parsed.persona || parsed;
+            const newP = {
+              id: uid('p'),
+              name: src.name || baseName,
+              category: state.categories.includes(src.category) ? src.category : (state.categories[0] || '现代'),
+              tags: Array.isArray(src.tags) ? src.tags : ['导入'],
+              image: src.image || createPlaceholderAvatar(src.name || baseName, 'IMPORT'),
+              summary: src.summary || '',
+              prompt: src.prompt || text,
+              lorebookIds: [],
+              updatedAt: Date.now()
+            };
+            state.personas.unshift(newP);
+            saveState();
+            showToast(`已导入人设「${newP.name}」`);
+            render();
+            return;
+          } catch {
+            showToast('JSON 人设解析失败');
+            return;
+          }
+        }
+
+        const newP = {
+          id: uid('p'),
+          name: baseName,
+          category: state.categories[0] || '现代',
+          tags: ['导入'],
+          image: createPlaceholderAvatar(baseName, 'IMPORT'),
+          summary: text.slice(0, 90),
+          prompt: text,
+          lorebookIds: [],
+          updatedAt: Date.now()
+        };
+        state.personas.unshift(newP);
+        saveState();
+        showToast(`已导入「${newP.name}」`);
+        render();
+      };
+      reader.readAsText(file);
+    }
+
+    render();
+  </script>
+</body>
+</html>
