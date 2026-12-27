@@ -253,6 +253,29 @@
           lorebookIds: ['lb-1', 'lb-3'],
           updatedAt: Date.now() - 3600000 * 5
         }
+      ],
+      users: [
+        {
+          id: 'u-1',
+          name: '林雾',
+          role: '深夜委托人 / 自由摄影师',
+          tags: ['慢热', '观察者', '雨夜'],
+          image: createPlaceholderAvatar('林雾', 'USER 01'),
+          personality: '表面温和克制，实际上习惯用镜头记录细节，遇到危险时会异常冷静。',
+          notes: '常用随身物：旧胶片相机、薄荷糖、黑色折叠伞。',
+          updatedAt: Date.now() - 86400000 * 2
+        }
+      ],
+      styles: [
+        {
+          id: 'st-1',
+          title: '韩系电影冷感白描',
+          category: '现代',
+          scene: '都市 / 暧昧拉扯 / 雨夜对话',
+          tags: ['克制', '短句', '镜头感'],
+          content: '【文风要求】\n1. 采用电影镜头感叙事，多写环境光影、呼吸、指尖动作与停顿，少用直白心理独白。\n2. 对话简短克制，留白充分，情绪藏在细节里。\n3. 避免浮夸辞藻与感叹号堆砌。',
+          updatedAt: Date.now() - 86400000
+        }
       ]
     };
 
@@ -264,7 +287,9 @@
         return {
           categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : [...DEFAULT_CATEGORIES],
           lorebooks: Array.isArray(parsed.lorebooks) ? parsed.lorebooks : [],
-          personas: Array.isArray(parsed.personas) ? parsed.personas : []
+          personas: Array.isArray(parsed.personas) ? parsed.personas : [],
+          users: Array.isArray(parsed.users) ? parsed.users : [],
+          styles: Array.isArray(parsed.styles) ? parsed.styles : []
         };
       } catch (err) {
         console.error('Failed to load state:', err);
@@ -284,13 +309,14 @@
 
     // Ephemeral UI state
     let ui = {
-      route: 'home', // 'home' | 'personas' | 'lorebooks' | 'search' | 'io'
+      route: 'home', // 'home' | 'personas' | 'lorebooks' | 'users' | 'styles' | 'search' | 'io'
       personaCategory: '全部',
       loreCategory: '全部',
+      styleCategory: '全部',
       flippedIds: new Set(),
       searchQuery: '',
-      searchScope: 'all', // 'all' | 'personas' | 'lorebooks'
-      modal: null // null | { type: 'persona', id?: string } | { type: 'lorebook', id?: string, attachToPersonaId?: string } | { type: 'category' } | { type: 'personaDetail', id: string }
+      searchScope: 'all', // 'all' | 'personas' | 'lorebooks' | 'users' | 'styles'
+      modal: null // null | { type: 'persona'|'lorebook'|'user'|'style'|'category', id?: string, attachToPersonaId?: string }
     };
 
     function showToast(msg) {
@@ -331,7 +357,10 @@
       tag: `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z"/><path stroke-linecap="round" stroke-linejoin="round" d="M6 6h.008v.008H6V6z"/></svg>`,
       download: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>`,
       upload: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>`,
-      trash: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/></svg>`
+      trash: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/></svg>`,
+      idcard: `<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path stroke-linecap="round" d="M6.5 16c.5-1.5 1.8-2.2 2.5-2.2s2 .7 2.5 2.2M14 10h4M14 13.5h3"/></svg>`,
+      feather: `<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.24 12.24a6 6 0 00-8.49-8.49L5 10.5V19h8.5zM16 8L2 22M17.5 15H9"/></svg>`,
+      copy: `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>`
     };
 
     function renderStatusBar() {
@@ -369,6 +398,8 @@
     function renderHome() {
       const personaCount = state.personas.length;
       const loreCount = state.lorebooks.length;
+      const userCount = state.users.length;
+      const styleCount = state.styles.length;
       const catCount = state.categories.length;
 
       return `
@@ -385,17 +416,17 @@
                   <div class="text-2xl font-light tracking-tight text-[#111111]">人设与世界书</div>
                   <div class="text-xs text-neutral-500 mt-0.5">点击图标进入独立仓库 · 卡片支持整图翻转</div>
                 </div>
-                <div class="text-right font-mono text-xs leading-tight">
-                  <div>P · ${String(personaCount).padStart(2, '0')}</div>
-                  <div>L · ${String(loreCount).padStart(2, '0')}</div>
+                <div class="text-right font-mono text-[11px] leading-tight">
+                  <div>P · ${String(personaCount).padStart(2, '0')} &nbsp; L · ${String(loreCount).padStart(2, '0')}</div>
+                  <div>U · ${String(userCount).padStart(2, '0')} &nbsp; S · ${String(styleCount).padStart(2, '0')}</div>
                 </div>
               </div>
             </div>
 
             <!-- App Grid -->
-            <div class="grid grid-cols-2 gap-4">
+            <div class="grid grid-cols-2 gap-3.5">
               <button onclick="navigate('personas')" class="group text-left bg-white border border-[#111111] rounded-2xl p-4 active:scale-[0.98] transition">
-                <div class="w-12 h-12 rounded-xl bg-[#111111] text-white flex items-center justify-center mb-3 group-hover:invert transition">
+                <div class="w-11 h-11 rounded-xl bg-[#111111] text-white flex items-center justify-center mb-2.5 group-hover:invert transition">
                   ${Icons.user}
                 </div>
                 <div class="text-sm font-semibold">人设库</div>
@@ -403,15 +434,31 @@
               </button>
 
               <button onclick="navigate('lorebooks')" class="group text-left bg-white border border-[#111111] rounded-2xl p-4 active:scale-[0.98] transition">
-                <div class="w-12 h-12 rounded-xl border border-[#111111] bg-[#F8F8F8] text-[#111111] flex items-center justify-center mb-3 group-hover:bg-[#111111] group-hover:text-white transition">
+                <div class="w-11 h-11 rounded-xl border border-[#111111] bg-[#F8F8F8] text-[#111111] flex items-center justify-center mb-2.5 group-hover:bg-[#111111] group-hover:text-white transition">
                   ${Icons.book}
                 </div>
                 <div class="text-sm font-semibold">世界书库</div>
                 <div class="text-[11px] text-neutral-500 mt-0.5">独立存放区 · ${loreCount} 本</div>
               </button>
 
+              <button onclick="navigate('users')" class="group text-left bg-white border border-[#111111] rounded-2xl p-4 active:scale-[0.98] transition">
+                <div class="w-11 h-11 rounded-xl border border-[#111111] bg-[#F8F8F8] text-[#111111] flex items-center justify-center mb-2.5 group-hover:bg-[#111111] group-hover:text-white transition">
+                  ${Icons.idcard}
+                </div>
+                <div class="text-sm font-semibold">USER 库</div>
+                <div class="text-[11px] text-neutral-500 mt-0.5">玩家扮演档案 · ${userCount} 个</div>
+              </button>
+
+              <button onclick="navigate('styles')" class="group text-left bg-white border border-[#111111] rounded-2xl p-4 active:scale-[0.98] transition">
+                <div class="w-11 h-11 rounded-xl border border-[#111111] bg-[#F8F8F8] text-[#111111] flex items-center justify-center mb-2.5 group-hover:bg-[#111111] group-hover:text-white transition">
+                  ${Icons.feather}
+                </div>
+                <div class="text-sm font-semibold">文风库</div>
+                <div class="text-[11px] text-neutral-500 mt-0.5">写作与语气预设 · ${styleCount} 套</div>
+              </button>
+
               <button onclick="navigate('search')" class="group text-left bg-white border border-[#111111] rounded-2xl p-4 active:scale-[0.98] transition">
-                <div class="w-12 h-12 rounded-xl border border-[#111111] bg-[#F8F8F8] text-[#111111] flex items-center justify-center mb-3 group-hover:bg-[#111111] group-hover:text-white transition">
+                <div class="w-11 h-11 rounded-xl border border-[#111111] bg-[#F8F8F8] text-[#111111] flex items-center justify-center mb-2.5 group-hover:bg-[#111111] group-hover:text-white transition">
                   ${Icons.search}
                 </div>
                 <div class="text-sm font-semibold">全局搜索</div>
@@ -419,7 +466,7 @@
               </button>
 
               <button onclick="navigate('io')" class="group text-left bg-white border border-[#111111] rounded-2xl p-4 active:scale-[0.98] transition">
-                <div class="w-12 h-12 rounded-xl border border-[#111111] bg-[#F8F8F8] text-[#111111] flex items-center justify-center mb-3 group-hover:bg-[#111111] group-hover:text-white transition">
+                <div class="w-11 h-11 rounded-xl border border-[#111111] bg-[#F8F8F8] text-[#111111] flex items-center justify-center mb-2.5 group-hover:bg-[#111111] group-hover:text-white transition">
                   ${Icons.io}
                 </div>
                 <div class="text-sm font-semibold">导入导出</div>
@@ -581,10 +628,14 @@
         <div class="flex-1 overflow-y-auto thin-scroll pb-6 animate-in">
           ${renderAppHeader(
             '世界书库 · LOREBOOKS',
-            '与人设独立存放 · 支持多书关联同一人设',
+            '与人设独立存放 · 支持多文件导入',
             `
+              <label class="h-9 px-2.5 rounded-full border border-[#111111] bg-white text-[11px] flex items-center gap-1 cursor-pointer active:scale-95" title="导入 TXT / MD / JSON">
+                ${Icons.upload}<span>导入</span>
+                <input type="file" accept=".txt,.md,.json,text/plain,text/markdown,application/json" multiple class="hidden" onchange="importLorebookFiles(event)" />
+              </label>
               <button onclick="openModal({ type: 'lorebook' })" class="h-9 px-3 rounded-full bg-[#111111] text-white text-[11px] flex items-center gap-1 active:scale-95">
-                ${Icons.plus}<span>新建世界书</span>
+                ${Icons.plus}<span>新建</span>
               </button>
             `
           )}
@@ -604,7 +655,7 @@
             ${filtered.length === 0 ? `
               <div class="border border-dashed border-[#111111]/40 rounded-2xl p-10 text-center bg-white/70">
                 <p class="text-sm font-medium mb-1">暂无世界书</p>
-                <p class="text-xs text-neutral-500 mb-4">创建世界观设定后，可在人设编辑中勾选关联多本。</p>
+                <p class="text-xs text-neutral-500 mb-4">创建世界观设定，或直接导入 .txt / .md / .json 文件。</p>
                 <button onclick="openModal({ type: 'lorebook' })" class="px-4 py-2 rounded-full bg-[#111111] text-white text-xs">新建世界书</button>
               </div>
             ` : filtered.map(b => {
@@ -612,12 +663,15 @@
               return `
                 <article class="bg-white border border-[#111111] rounded-2xl p-4">
                   <div class="flex items-start justify-between gap-2 mb-2">
-                    <div>
+                    <div class="min-w-0">
                       <span class="text-[10px] uppercase tracking-widest text-neutral-500">${esc(b.category || '未分类')}</span>
-                      <h3 class="text-sm font-semibold">${esc(b.title)}</h3>
+                      <h3 class="text-sm font-semibold truncate">${esc(b.title)}</h3>
                     </div>
-                    <div class="flex items-center gap-1.5">
-                      <button onclick="openModal({ type: 'lorebook', id: '${b.id}' })" class="px-2.5 py-1 rounded-full border border-[#111111] text-[11px] active:scale-95">编辑</button>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button onclick="exportLorebook('${b.id}', 'txt')" class="px-2 py-1 rounded-full border border-black/20 text-[10px] active:scale-95">TXT</button>
+                      <button onclick="exportLorebook('${b.id}', 'md')" class="px-2 py-1 rounded-full border border-black/20 text-[10px] active:scale-95">MD</button>
+                      <button onclick="exportLorebook('${b.id}', 'json')" class="px-2 py-1 rounded-full border border-black/20 text-[10px] active:scale-95">JSON</button>
+                      <button onclick="openModal({ type: 'lorebook', id: '${b.id}' })" class="px-2.5 py-1 rounded-full border border-[#111111] text-[10px] active:scale-95">编辑</button>
                       <button onclick="deleteLorebook('${b.id}')" class="p-1.5 rounded-full border border-black/15 text-neutral-600 hover:text-[#111111] active:scale-95">${Icons.trash}</button>
                     </div>
                   </div>
@@ -636,39 +690,208 @@
       `;
     }
 
+    function renderUsers() {
+      return `
+        <div class="flex-1 overflow-y-auto thin-scroll pb-6 animate-in">
+          ${renderAppHeader(
+            'USER 库 · USER VAULT',
+            '玩家扮演档案 · 支持 TXT / MD / JSON 导入',
+            `
+              <label class="h-9 px-2.5 rounded-full border border-[#111111] bg-white text-[11px] flex items-center gap-1 cursor-pointer active:scale-95" title="导入 TXT / MD / JSON">
+                ${Icons.upload}<span>导入</span>
+                <input type="file" accept=".txt,.md,.json,text/plain,text/markdown,application/json" multiple class="hidden" onchange="importUserFiles(event)" />
+              </label>
+              <button onclick="openModal({ type: 'user' })" class="h-9 px-3 rounded-full bg-[#111111] text-white text-[11px] flex items-center gap-1 active:scale-95">
+                ${Icons.plus}<span>新建</span>
+              </button>
+            `
+          )}
+
+          <div class="p-4">
+            ${state.users.length === 0 ? `
+              <div class="border border-dashed border-[#111111]/40 rounded-2xl p-10 text-center bg-white/70">
+                <p class="text-sm font-medium mb-1">暂无 USER 档案</p>
+                <p class="text-xs text-neutral-500 mb-4">新建你的扮演设定，或导入 .txt / .md / .json 文件。</p>
+                <button onclick="openModal({ type: 'user' })" class="px-4 py-2 rounded-full bg-[#111111] text-white text-xs">新建 USER</button>
+              </div>
+            ` : `
+              <div class="grid grid-cols-2 gap-3.5">
+                ${state.users.map(u => renderUserFlipCard(u)).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderUserFlipCard(u) {
+      const flipKey = 'user-' + u.id;
+      const flipped = ui.flippedIds.has(flipKey);
+      return `
+        <div class="flip-scene" onclick="toggleFlip('${flipKey}')">
+          <div class="flip-card ${flipped ? 'is-flipped' : ''}">
+            <div class="flip-face bg-[#111111]">
+              <img
+                src="${esc(u.image || createPlaceholderAvatar(u.name, 'USER'))}"
+                alt="${esc(u.name)}"
+                onerror="this.src='${createPlaceholderAvatar(u.name, 'USER')}'"
+                class="w-full h-full object-cover object-center block"
+              />
+              <div class="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/80 via-black/35 to-transparent text-white flex items-end justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-[10px] uppercase tracking-widest text-white/70 truncate">${esc(u.role || 'USER ARCHIVE')}</div>
+                  <div class="text-sm font-semibold truncate">${esc(u.name)}</div>
+                </div>
+                <span class="w-6 h-6 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center shrink-0">
+                  ${Icons.flip}
+                </span>
+              </div>
+            </div>
+
+            <div class="flip-face flip-back p-3.5 justify-between" onclick="event.stopPropagation()">
+              <div class="min-h-0 flex-1 flex flex-col">
+                <div class="flex items-start justify-between gap-1 pb-2 border-b border-white/15">
+                  <div class="min-w-0">
+                    <div class="text-sm font-semibold truncate">${esc(u.name)}</div>
+                    <div class="text-[10px] text-white/60 truncate">${esc(u.role || '玩家扮演')}</div>
+                  </div>
+                  <button onclick="toggleFlip('${flipKey}')" class="w-7 h-7 rounded-full border border-white/25 flex items-center justify-center text-white/80 shrink-0">${Icons.flip}</button>
+                </div>
+
+                <div class="flex flex-wrap gap-1 my-2">
+                  ${(u.tags || []).slice(0, 3).map(t => `<span class="text-[10px] px-2 py-0.5 rounded-full border border-white/25 text-white/85">#${esc(t)}</span>`).join('')}
+                </div>
+
+                <div class="text-[11px] leading-relaxed text-white/80 overflow-y-auto thin-scroll flex-1 pr-0.5 space-y-1.5">
+                  ${u.personality ? `<p>${esc(u.personality)}</p>` : ''}
+                  ${u.notes ? `<p class="text-white/60 text-[10px] border-t border-white/10 pt-1.5">${esc(u.notes)}</p>` : ''}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-4 gap-1 pt-2.5 mt-2 border-t border-white/15 text-[10px]">
+                <button onclick="openModal({ type: 'user', id: '${u.id}' })" class="py-1.5 rounded-lg bg-white text-[#111111] font-medium active:scale-95">编辑</button>
+                <button onclick="exportUser('${u.id}', 'txt')" class="py-1.5 rounded-lg border border-white/30 text-white active:scale-95">TXT</button>
+                <button onclick="exportUser('${u.id}', 'md')" class="py-1.5 rounded-lg border border-white/30 text-white active:scale-95">MD</button>
+                <button onclick="deleteUser('${u.id}')" class="py-1.5 rounded-lg border border-white/20 text-white/75 active:scale-95">删</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStyles() {
+      const cats = ['全部', ...state.categories];
+      const filtered = ui.styleCategory === '全部'
+        ? state.styles
+        : state.styles.filter(s => s.category === ui.styleCategory);
+
+      return `
+        <div class="flex-1 overflow-y-auto thin-scroll pb-6 animate-in">
+          ${renderAppHeader(
+            '文风库 · STYLE VAULT',
+            '写作预设与语气指令 · 一键复制与导入',
+            `
+              <label class="h-9 px-2.5 rounded-full border border-[#111111] bg-white text-[11px] flex items-center gap-1 cursor-pointer active:scale-95" title="导入 TXT / MD / JSON">
+                ${Icons.upload}<span>导入</span>
+                <input type="file" accept=".txt,.md,.json,text/plain,text/markdown,application/json" multiple class="hidden" onchange="importStyleFiles(event)" />
+              </label>
+              <button onclick="openModal({ type: 'style' })" class="h-9 px-3 rounded-full bg-[#111111] text-white text-[11px] flex items-center gap-1 active:scale-95">
+                ${Icons.plus}<span>新建</span>
+              </button>
+            `
+          )}
+
+          <div class="px-4 py-3 flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-black/10 bg-[#F8F8F8]">
+            ${cats.map(cat => {
+              const active = ui.styleCategory === cat;
+              return `
+                <button onclick="ui.styleCategory='${esc(cat)}'; render();" class="px-3.5 py-1.5 rounded-full text-xs whitespace-nowrap border transition ${
+                  active ? 'bg-[#111111] text-white border-[#111111]' : 'bg-white text-[#111111] border-[#111111]/30'
+                }">${esc(cat)}</button>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="p-4 space-y-3">
+            ${filtered.length === 0 ? `
+              <div class="border border-dashed border-[#111111]/40 rounded-2xl p-10 text-center bg-white/70">
+                <p class="text-sm font-medium mb-1">暂无文风预设</p>
+                <p class="text-xs text-neutral-500 mb-4">创建文风指令，或直接导入 .txt / .md / .json 文件。</p>
+                <button onclick="openModal({ type: 'style' })" class="px-4 py-2 rounded-full bg-[#111111] text-white text-xs">新建文风</button>
+              </div>
+            ` : filtered.map(s => `
+              <article class="bg-white border border-[#111111] rounded-2xl p-4">
+                <div class="flex items-start justify-between gap-2 mb-2">
+                  <div class="min-w-0">
+                    <span class="text-[10px] uppercase tracking-widest text-neutral-500">${esc(s.category || '通用')}${s.scene ? ' · ' + esc(s.scene) : ''}</span>
+                    <h3 class="text-sm font-semibold truncate">${esc(s.title)}</h3>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button onclick="copyStyleContent('${s.id}')" class="px-2.5 py-1 rounded-full bg-[#111111] text-white text-[10px] flex items-center gap-1 active:scale-95">
+                      ${Icons.copy}<span>复制</span>
+                    </button>
+                    <button onclick="openModal({ type: 'style', id: '${s.id}' })" class="px-2.5 py-1 rounded-full border border-[#111111] text-[10px] active:scale-95">编辑</button>
+                    <button onclick="deleteStyle('${s.id}')" class="p-1.5 rounded-full border border-black/15 text-neutral-600 hover:text-[#111111] active:scale-95">${Icons.trash}</button>
+                  </div>
+                </div>
+                <p class="text-xs text-neutral-700 whitespace-pre-line leading-relaxed bg-[#F8F8F8] border border-black/10 rounded-xl p-3 max-h-36 overflow-y-auto thin-scroll">${esc(s.content)}</p>
+                <div class="mt-3 flex items-center justify-between gap-2 text-[10px]">
+                  <div class="flex flex-wrap gap-1">
+                    ${(s.tags || []).map(t => `<span class="px-2 py-0.5 rounded-full bg-[#F8F8F8] border border-black/15 text-neutral-600">#${esc(t)}</span>`).join('')}
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button onclick="exportStyle('${s.id}', 'txt')" class="px-2 py-0.5 rounded-lg border border-black/20">TXT</button>
+                    <button onclick="exportStyle('${s.id}', 'md')" class="px-2 py-0.5 rounded-lg border border-black/20">MD</button>
+                    <button onclick="exportStyle('${s.id}', 'json')" class="px-2 py-0.5 rounded-lg border border-black/20">JSON</button>
+                  </div>
+                </div>
+              </article>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
     function renderSearch() {
       const q = ui.searchQuery.trim().toLowerCase();
       const matchPersona = p => !q || [p.name, p.category, p.summary, p.prompt, ...(p.tags || [])].join(' ').toLowerCase().includes(q);
       const matchLore = b => !q || [b.title, b.category, b.content, ...(b.tags || [])].join(' ').toLowerCase().includes(q);
+      const matchUser = u => !q || [u.name, u.role, u.personality, u.notes, ...(u.tags || [])].join(' ').toLowerCase().includes(q);
+      const matchStyle = s => !q || [s.title, s.category, s.scene, s.content, ...(s.tags || [])].join(' ').toLowerCase().includes(q);
 
-      const personas = ui.searchScope === 'lorebooks' ? [] : state.personas.filter(matchPersona);
-      const lorebooks = ui.searchScope === 'personas' ? [] : state.lorebooks.filter(matchLore);
+      const personas = ['all', 'personas'].includes(ui.searchScope) ? state.personas.filter(matchPersona) : [];
+      const lorebooks = ['all', 'lorebooks'].includes(ui.searchScope) ? state.lorebooks.filter(matchLore) : [];
+      const users = ['all', 'users'].includes(ui.searchScope) ? state.users.filter(matchUser) : [];
+      const styles = ['all', 'styles'].includes(ui.searchScope) ? state.styles.filter(matchStyle) : [];
 
       return `
         <div class="flex-1 overflow-y-auto thin-scroll pb-6 animate-in">
-          ${renderAppHeader('全局搜索 · SEARCH', '跨人设与世界书检索')}
+          ${renderAppHeader('全局搜索 · SEARCH', '跨人设 / 世界书 / USER / 文风检索')}
           <div class="p-4 space-y-3">
             <input
               type="search"
               value="${esc(ui.searchQuery)}"
               oninput="ui.searchQuery = this.value; render();"
-              placeholder="输入人设名、标签、世界书标题或设定内容..."
+              placeholder="输入名称、标签、世界书或文风关键词..."
               class="w-full px-4 py-2.5 rounded-xl bg-white border border-[#111111] text-sm focus:outline-none"
             />
-            <div class="flex gap-2">
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
               ${[
                 ['all', '全部'],
-                ['personas', '仅人设'],
-                ['lorebooks', '仅世界书']
+                ['personas', '人设'],
+                ['lorebooks', '世界书'],
+                ['users', 'USER'],
+                ['styles', '文风']
               ].map(([key, label]) => `
-                <button onclick="ui.searchScope='${key}'; render();" class="px-3 py-1 rounded-full text-xs border ${
+                <button onclick="ui.searchScope='${key}'; render();" class="px-3 py-1 rounded-full text-xs border whitespace-nowrap ${
                   ui.searchScope === key ? 'bg-[#111111] text-white border-[#111111]' : 'bg-white border-black/25'
                 }">${label}</button>
               `).join('')}
             </div>
 
             <div class="space-y-2 pt-1">
-              <div class="text-[11px] text-neutral-500">人设结果 (${personas.length})</div>
+              ${['all', 'personas'].includes(ui.searchScope) ? `<div class="text-[11px] text-neutral-500">人设结果 (${personas.length})</div>` : ''}
               ${personas.map(p => `
                 <div class="bg-white border border-[#111111] rounded-xl p-3 flex items-center justify-between gap-3">
                   <div class="flex items-center gap-3 min-w-0">
@@ -682,7 +905,7 @@
                 </div>
               `).join('')}
 
-              <div class="text-[11px] text-neutral-500 pt-2">世界书结果 (${lorebooks.length})</div>
+              ${['all', 'lorebooks'].includes(ui.searchScope) ? `<div class="text-[11px] text-neutral-500 pt-2">世界书结果 (${lorebooks.length})</div>` : ''}
               ${lorebooks.map(b => `
                 <div class="bg-white border border-[#111111] rounded-xl p-3 flex items-center justify-between gap-3">
                   <div class="min-w-0">
@@ -690,6 +913,28 @@
                     <div class="text-[11px] text-neutral-500 truncate">${esc(b.category)} · ${esc(b.content)}</div>
                   </div>
                   <button onclick="openModal({ type: 'lorebook', id: '${b.id}' })" class="px-3 py-1.5 rounded-full border border-[#111111] text-xs shrink-0">编辑</button>
+                </div>
+              `).join('')}
+
+              ${['all', 'users'].includes(ui.searchScope) ? `<div class="text-[11px] text-neutral-500 pt-2">USER 结果 (${users.length})</div>` : ''}
+              ${users.map(u => `
+                <div class="bg-white border border-[#111111] rounded-xl p-3 flex items-center justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="text-sm font-semibold truncate">${esc(u.name)}</div>
+                    <div class="text-[11px] text-neutral-500 truncate">${esc(u.role || '')} · ${esc(u.personality || '')}</div>
+                  </div>
+                  <button onclick="openModal({ type: 'user', id: '${u.id}' })" class="px-3 py-1.5 rounded-full border border-[#111111] text-xs shrink-0">编辑</button>
+                </div>
+              `).join('')}
+
+              ${['all', 'styles'].includes(ui.searchScope) ? `<div class="text-[11px] text-neutral-500 pt-2">文风结果 (${styles.length})</div>` : ''}
+              ${styles.map(s => `
+                <div class="bg-white border border-[#111111] rounded-xl p-3 flex items-center justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="text-sm font-semibold truncate">${esc(s.title)}</div>
+                    <div class="text-[11px] text-neutral-500 truncate">${esc(s.category || '')} · ${esc(s.content)}</div>
+                  </div>
+                  <button onclick="copyStyleContent('${s.id}')" class="px-3 py-1.5 rounded-full bg-[#111111] text-white text-xs shrink-0">复制</button>
                 </div>
               `).join('')}
             </div>
@@ -757,11 +1002,12 @@
         { id: 'home', label: '桌面', icon: Icons.home },
         { id: 'personas', label: '人设', icon: Icons.user },
         { id: 'lorebooks', label: '世界书', icon: Icons.book },
-        { id: 'search', label: '搜索', icon: Icons.search },
-        { id: 'io', label: '备份', icon: Icons.io }
+        { id: 'users', label: 'USER', icon: Icons.idcard },
+        { id: 'styles', label: '文风', icon: Icons.feather },
+        { id: 'search', label: '搜索', icon: Icons.search }
       ];
       return `
-        <nav class="glass-bar border-t border-[#111111] px-2 py-1.5 grid grid-cols-5 gap-1 shrink-0">
+        <nav class="glass-bar border-t border-[#111111] px-1.5 py-1.5 grid grid-cols-6 gap-1 shrink-0">
           ${items.map(it => {
             const active = ui.route === it.id;
             return `
@@ -940,6 +1186,118 @@
         `;
       }
 
+      if (ui.modal.type === 'user') {
+        const editing = state.users.find(u => u.id === ui.modal.id);
+        const u = editing || {
+          id: '',
+          name: '',
+          role: '',
+          tags: [],
+          image: createPlaceholderAvatar('USER', 'USER ARCHIVE'),
+          personality: '',
+          notes: ''
+        };
+
+        return `
+          <div class="fixed inset-0 z-40 bg-black/55 flex items-end sm:items-center justify-center p-2.5" onclick="closeModal()">
+            <div class="w-full max-w-[410px] max-h-[88dvh] overflow-y-auto thin-scroll bg-[#F8F8F8] border border-[#111111] rounded-3xl p-5 animate-in" onclick="event.stopPropagation()">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-sm font-semibold">${editing ? '编辑 USER 档案' : '新建 USER 档案'}</h2>
+                <button onclick="closeModal()" class="w-8 h-8 rounded-full border border-[#111111] bg-white flex items-center justify-center">${Icons.close}</button>
+              </div>
+              <form onsubmit="saveUser(event, '${u.id}')" class="space-y-3 text-xs">
+                <div>
+                  <label class="block text-neutral-600 mb-1">封面 / 头像（可选）</label>
+                  <div class="flex items-center gap-3">
+                    <img id="userImgPreview" src="${esc(u.image || createPlaceholderAvatar(u.name || 'USER', 'USER'))}" class="w-16 h-24 rounded-xl object-cover border border-[#111111] shrink-0" />
+                    <div class="flex-1 space-y-1.5">
+                      <label class="block w-full py-2 px-3 rounded-xl bg-white border border-[#111111] text-center cursor-pointer">
+                        上传本地图片
+                        <input type="file" accept="image/*" class="hidden" onchange="handleUserImageUpload(event)" />
+                      </label>
+                      <input id="userImgData" type="hidden" value="${esc(u.image || '')}" />
+                    </div>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="block text-neutral-600 mb-1">姓名 *</label>
+                    <input id="uName" type="text" required value="${esc(u.name)}" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]" />
+                  </div>
+                  <div>
+                    <label class="block text-neutral-600 mb-1">身份 / 背景</label>
+                    <input id="uRole" type="text" value="${esc(u.role)}" placeholder="如：委托人 / 学弟" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]" />
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-neutral-600 mb-1">标签（逗号分隔）</label>
+                  <input id="uTags" type="text" value="${esc((u.tags || []).join(', '))}" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]" />
+                </div>
+                <div>
+                  <label class="block text-neutral-600 mb-1">性格 / 喜好</label>
+                  <textarea id="uPersonality" rows="3" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]">${esc(u.personality)}</textarea>
+                </div>
+                <div>
+                  <label class="block text-neutral-600 mb-1">补充备注</label>
+                  <textarea id="uNotes" rows="2" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]">${esc(u.notes)}</textarea>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-[#111111] text-white font-medium">保存 USER</button>
+              </form>
+            </div>
+          </div>
+        `;
+      }
+
+      if (ui.modal.type === 'style') {
+        const editing = state.styles.find(s => s.id === ui.modal.id);
+        const s = editing || {
+          id: '',
+          title: '',
+          category: state.categories[0] || '现代',
+          scene: '',
+          tags: [],
+          content: ''
+        };
+
+        return `
+          <div class="fixed inset-0 z-40 bg-black/55 flex items-end sm:items-center justify-center p-2.5" onclick="closeModal()">
+            <div class="w-full max-w-[410px] max-h-[88dvh] overflow-y-auto thin-scroll bg-[#F8F8F8] border border-[#111111] rounded-3xl p-5 animate-in" onclick="event.stopPropagation()">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-sm font-semibold">${editing ? '编辑文风预设' : '新建文风预设'}</h2>
+                <button onclick="closeModal()" class="w-8 h-8 rounded-full border border-[#111111] bg-white flex items-center justify-center">${Icons.close}</button>
+              </div>
+              <form onsubmit="saveStyle(event, '${s.id}')" class="space-y-3 text-xs">
+                <div>
+                  <label class="block text-neutral-600 mb-1">文风名称 *</label>
+                  <input id="stTitle" type="text" required value="${esc(s.title)}" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]" />
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="block text-neutral-600 mb-1">分类</label>
+                    <select id="stCategory" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]">
+                      ${state.categories.map(c => `<option value="${esc(c)}" ${s.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-neutral-600 mb-1">适用场景</label>
+                    <input id="stScene" type="text" value="${esc(s.scene)}" placeholder="如：拉扯 / 日常" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]" />
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-neutral-600 mb-1">标签（逗号分隔）</label>
+                  <input id="stTags" type="text" value="${esc((s.tags || []).join(', '))}" class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]" />
+                </div>
+                <div>
+                  <label class="block text-neutral-600 mb-1">核心文风指令 / Prompt *</label>
+                  <textarea id="stContent" rows="7" required class="w-full px-3 py-2 rounded-xl bg-white border border-[#111111]">${esc(s.content)}</textarea>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-[#111111] text-white font-medium">保存文风</button>
+              </form>
+            </div>
+          </div>
+        `;
+      }
+
       return '';
     }
 
@@ -949,6 +1307,8 @@
       if (ui.route === 'home') body = renderHome();
       else if (ui.route === 'personas') body = renderPersonas();
       else if (ui.route === 'lorebooks') body = renderLorebooks();
+      else if (ui.route === 'users') body = renderUsers();
+      else if (ui.route === 'styles') body = renderStyles();
       else if (ui.route === 'search') body = renderSearch();
       else if (ui.route === 'io') body = renderIO();
 
@@ -1102,6 +1462,99 @@
       render();
     }
 
+    // User Vault CRUD
+    function handleUserImageUpload(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        document.getElementById('userImgData').value = reader.result;
+        document.getElementById('userImgPreview').src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function saveUser(e, existingId) {
+      e.preventDefault();
+      const name = document.getElementById('uName').value.trim();
+      const role = document.getElementById('uRole').value.trim();
+      const tags = document.getElementById('uTags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+      const image = document.getElementById('userImgData').value || createPlaceholderAvatar(name, 'USER');
+      const personality = document.getElementById('uPersonality').value.trim();
+      const notes = document.getElementById('uNotes').value.trim();
+
+      if (existingId) {
+        state.users = state.users.map(u => u.id === existingId ? {
+          ...u, name, role, tags, image, personality, notes, updatedAt: Date.now()
+        } : u);
+        showToast('USER 档案已更新');
+      } else {
+        state.users.unshift({
+          id: uid('u'), name, role, tags, image, personality, notes, updatedAt: Date.now()
+        });
+        showToast('已新增 USER 档案');
+      }
+      saveState();
+      closeModal();
+    }
+
+    function deleteUser(id) {
+      state.users = state.users.filter(u => u.id !== id);
+      ui.flippedIds.delete('user-' + id);
+      saveState();
+      showToast('已删除 USER 档案');
+      render();
+    }
+
+    // Style Vault CRUD & Copy
+    function saveStyle(e, existingId) {
+      e.preventDefault();
+      const title = document.getElementById('stTitle').value.trim();
+      const category = document.getElementById('stCategory').value;
+      const scene = document.getElementById('stScene').value.trim();
+      const tags = document.getElementById('stTags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+      const content = document.getElementById('stContent').value.trim();
+
+      if (existingId) {
+        state.styles = state.styles.map(s => s.id === existingId ? {
+          ...s, title, category, scene, tags, content, updatedAt: Date.now()
+        } : s);
+        showToast('文风已更新');
+      } else {
+        state.styles.unshift({
+          id: uid('st'), title, category, scene, tags, content, updatedAt: Date.now()
+        });
+        showToast('已新增文风预设');
+      }
+      saveState();
+      closeModal();
+    }
+
+    function deleteStyle(id) {
+      state.styles = state.styles.filter(s => s.id !== id);
+      saveState();
+      showToast('已删除文风预设');
+      render();
+    }
+
+    function copyStyleContent(id) {
+      const s = state.styles.find(x => x.id === id);
+      if (!s) return;
+      const ta = document.createElement('textarea');
+      ta.value = s.content;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(`已复制文风「${s.title}」`);
+      } catch {
+        showToast('复制失败，请手动选择');
+      }
+      ta.remove();
+    }
+
     // Export / Import helpers
     function downloadBlob(filename, content, mime = 'text/plain;charset=utf-8') {
       const blob = new Blob([content], { type: mime });
@@ -1159,10 +1612,228 @@
         exportedAt: new Date().toISOString(),
         categories: state.categories,
         personas: state.personas,
-        lorebooks: state.lorebooks
+        lorebooks: state.lorebooks,
+        users: state.users,
+        styles: state.styles
       };
       downloadBlob(`mono-vault-backup-${Date.now()}.json`, JSON.stringify(payload, null, 2), 'application/json');
       showToast('已导出全量仓库备份');
+    }
+
+    function importAllJSON(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if (!Array.isArray(data.personas) || !Array.isArray(data.lorebooks)) {
+            showToast('备份文件格式不符');
+            return;
+          }
+          state = {
+            categories: Array.isArray(data.categories) && data.categories.length ? data.categories : [...DEFAULT_CATEGORIES],
+            personas: data.personas,
+            lorebooks: data.lorebooks,
+            users: Array.isArray(data.users) ? data.users : [],
+            styles: Array.isArray(data.styles) ? data.styles : []
+          };
+          saveState();
+          showToast('全量备份已恢复（兼容旧版）');
+          render();
+        } catch {
+          showToast('JSON 解析失败');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // Multi-format Export/Import for Lorebooks, Users, Styles
+    function exportLorebook(id, format = 'txt') {
+      const b = state.lorebooks.find(x => x.id === id);
+      if (!b) return;
+      if (format === 'json') {
+        downloadBlob(`${b.title}-lorebook.json`, JSON.stringify(b, null, 2), 'application/json');
+      } else if (format === 'md') {
+        downloadBlob(`${b.title}-lorebook.md`, `# ${b.title}\n- 分类：${b.category || ''}\n- 标签：${(b.tags || []).join(', ')}\n\n${b.content}`, 'text/markdown');
+      } else {
+        downloadBlob(`${b.title}-lorebook.txt`, `【世界书】${b.title}\n分类：${b.category || ''}\n标签：${(b.tags || []).join(' / ')}\n\n${b.content}`, 'text/plain');
+      }
+      showToast(`已导出 ${b.title}.${format}`);
+    }
+
+    function importLorebookFiles(e) {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      let count = 0;
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const text = String(reader.result || '');
+          const baseName = file.name.replace(/\.(txt|md|json)$/i, '');
+          if (file.name.toLowerCase().endsWith('.json')) {
+            try {
+              const parsed = JSON.parse(text);
+              const list = Array.isArray(parsed) ? parsed : [parsed];
+              list.forEach(item => {
+                state.lorebooks.unshift({
+                  id: uid('lb'),
+                  title: item.title || item.name || baseName,
+                  category: state.categories.includes(item.category) ? item.category : (state.categories[0] || '现代'),
+                  tags: Array.isArray(item.tags) ? item.tags : ['导入'],
+                  content: item.content || JSON.stringify(item, null, 2),
+                  updatedAt: Date.now()
+                });
+                count++;
+              });
+            } catch {
+              showToast(`JSON 解析失败：${file.name}`);
+            }
+          } else {
+            state.lorebooks.unshift({
+              id: uid('lb'),
+              title: baseName,
+              category: state.categories[0] || '现代',
+              tags: ['导入'],
+              content: text,
+              updatedAt: Date.now()
+            });
+            count++;
+          }
+          saveState();
+          render();
+          showToast(`已导入 ${count} 本世界书`);
+        };
+        reader.readAsText(file);
+      });
+      e.target.value = '';
+    }
+
+    function exportUser(id, format = 'txt') {
+      const u = state.users.find(x => x.id === id);
+      if (!u) return;
+      if (format === 'json') {
+        downloadBlob(`${u.name}-user.json`, JSON.stringify(u, null, 2), 'application/json');
+      } else if (format === 'md') {
+        downloadBlob(`${u.name}-user.md`, `# ${u.name}\n- 身份：${u.role || ''}\n- 标签：${(u.tags || []).join(', ')}\n\n## 性格/喜好\n${u.personality || ''}\n\n## 备注\n${u.notes || ''}`, 'text/markdown');
+      } else {
+        downloadBlob(`${u.name}-user.txt`, `【USER】${u.name}\n身份：${u.role || ''}\n标签：${(u.tags || []).join(' / ')}\n性格/喜好：\n${u.personality || ''}\n\n备注：\n${u.notes || ''}`, 'text/plain');
+      }
+      showToast(`已导出 ${u.name}.${format}`);
+    }
+
+    function importUserFiles(e) {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      let count = 0;
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const text = String(reader.result || '');
+          const baseName = file.name.replace(/\.(txt|md|json)$/i, '');
+          if (file.name.toLowerCase().endsWith('.json')) {
+            try {
+              const parsed = JSON.parse(text);
+              const list = Array.isArray(parsed) ? parsed : [parsed];
+              list.forEach(item => {
+                const nm = item.name || item.title || baseName;
+                state.users.unshift({
+                  id: uid('u'),
+                  name: nm,
+                  role: item.role || '',
+                  tags: Array.isArray(item.tags) ? item.tags : ['导入'],
+                  image: item.image || createPlaceholderAvatar(nm, 'USER'),
+                  personality: item.personality || item.content || '',
+                  notes: item.notes || '',
+                  updatedAt: Date.now()
+                });
+                count++;
+              });
+            } catch {
+              showToast(`JSON 解析失败：${file.name}`);
+            }
+          } else {
+            state.users.unshift({
+              id: uid('u'),
+              name: baseName,
+              role: '导入档案',
+              tags: ['导入'],
+              image: createPlaceholderAvatar(baseName, 'USER'),
+              personality: text,
+              notes: '',
+              updatedAt: Date.now()
+            });
+            count++;
+          }
+          saveState();
+          render();
+          showToast(`已导入 ${count} 个 USER 档案`);
+        };
+        reader.readAsText(file);
+      });
+      e.target.value = '';
+    }
+
+    function exportStyle(id, format = 'txt') {
+      const s = state.styles.find(x => x.id === id);
+      if (!s) return;
+      if (format === 'json') {
+        downloadBlob(`${s.title}-style.json`, JSON.stringify(s, null, 2), 'application/json');
+      } else if (format === 'md') {
+        downloadBlob(`${s.title}-style.md`, `# ${s.title}\n- 分类：${s.category || ''}\n- 场景：${s.scene || ''}\n- 标签：${(s.tags || []).join(', ')}\n\n${s.content}`, 'text/markdown');
+      } else {
+        downloadBlob(`${s.title}-style.txt`, `【文风】${s.title}\n分类：${s.category || ''}\n场景：${s.scene || ''}\n标签：${(s.tags || []).join(' / ')}\n\n${s.content}`, 'text/plain');
+      }
+      showToast(`已导出 ${s.title}.${format}`);
+    }
+
+    function importStyleFiles(e) {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      let count = 0;
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const text = String(reader.result || '');
+          const baseName = file.name.replace(/\.(txt|md|json)$/i, '');
+          if (file.name.toLowerCase().endsWith('.json')) {
+            try {
+              const parsed = JSON.parse(text);
+              const list = Array.isArray(parsed) ? parsed : [parsed];
+              list.forEach(item => {
+                state.styles.unshift({
+                  id: uid('st'),
+                  title: item.title || item.name || baseName,
+                  category: state.categories.includes(item.category) ? item.category : (state.categories[0] || '现代'),
+                  scene: item.scene || '',
+                  tags: Array.isArray(item.tags) ? item.tags : ['导入'],
+                  content: item.content || JSON.stringify(item, null, 2),
+                  updatedAt: Date.now()
+                });
+                count++;
+              });
+            } catch {
+              showToast(`JSON 解析失败：${file.name}`);
+            }
+          } else {
+            state.styles.unshift({
+              id: uid('st'),
+              title: baseName,
+              category: state.categories[0] || '现代',
+              scene: '',
+              tags: ['导入'],
+              content: text,
+              updatedAt: Date.now()
+            });
+            count++;
+          }
+          saveState();
+          render();
+          showToast(`已导入 ${count} 套文风`);
+        };
+        reader.readAsText(file);
+      });
+      e.target.value = '';
     }
 
     function importAllJSON(e) {
